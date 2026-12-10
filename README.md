@@ -84,15 +84,38 @@ None needed. The data sources are:
 | iTunes Search API | album search, track lists, durations, artwork | none (JSONP) |
 | MusicBrainz | album search, track lists (great for obscure/regional releases) | none |
 | Cover Art Archive | artwork/scans for MusicBrainz releases | none |
-| Discogs | cassette-edition search, multi-image scans (front/back/inside), side splits, barcodes | visitor's own token* |
+| Discogs | cassette-edition search, multi-image scans (front/back/inside), side splits, barcodes | site's proxy, or visitor's own token* |
 | wsrv.nl | image proxy fallback so artwork can be embedded in PNG exports | none |
 
-\* Discogs's search endpoint only answers requests that carry a token, so
-cassette-edition search uses MusicBrainz alone until a visitor pastes a free
-personal token (Search panel → "Optional: Discogs token"). With one, Discogs
-results, thumbnails and a 60 requests/min rate limit are added. The token is
-stored only in the visitor's own browser (localStorage) — safe for a static
-host like GitHub Pages, because each visitor brings their own.
+\* Discogs's search endpoint only answers requests that carry a token. The
+site sends Discogs requests through a small Cloudflare Worker
+([`worker/discogs-proxy.js`](worker/discogs-proxy.js)) that adds the owner's
+token server-side, so every visitor gets Discogs results without seeing the
+token. A visitor can still paste their own free personal token (Search panel →
+"Optional: Discogs token"); it's stored only in their browser, and their
+requests then go straight to Discogs. If `DISCOGS_PROXY` in `js/api.js` is
+empty and no token is set, cassette search uses MusicBrainz alone.
+
+### Deploying the Discogs proxy (free)
+
+The Worker runs on Cloudflare's free plan (100,000 requests a day), and the
+Discogs API is free. A GitHub Pages or Actions secret can't hold the token:
+everything in a static site is downloaded by every visitor.
+
+1. Make a Discogs token at <https://www.discogs.com/settings/developers>
+   ("Generate new token").
+2. Sign in to Cloudflare, open **Workers & Pages → Create → Worker**, name it
+   `cassette-discogs-proxy`, deploy the starter, then **Edit code**, paste in
+   `worker/discogs-proxy.js` and deploy.
+3. In the Worker's **Settings → Variables and Secrets**, add a **Secret** named
+   `DISCOGS_TOKEN` with the token, and a **Text** variable named
+   `ALLOWED_ORIGINS` set to `https://tapes.yilmazk.com`.
+4. Copy the Worker's URL (`https://cassette-discogs-proxy.<you>.workers.dev`)
+   into `DISCOGS_PROXY` in `js/api.js`.
+
+With the Wrangler CLI instead: `cd worker && npx wrangler deploy && npx
+wrangler secret put DISCOGS_TOKEN` (`ALLOWED_ORIGINS` comes from
+`wrangler.toml`).
 
 If you ever want to add Last.fm/Spotify as extra sources, `js/api.js`
 is the only file to touch — each source is a small function that returns

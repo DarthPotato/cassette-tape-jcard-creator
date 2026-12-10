@@ -1,15 +1,21 @@
 // Album metadata + cover art, all from free key-less sources:
 //   - iTunes Search API (JSONP, so CORS never matters)
 //   - MusicBrainz + Cover Art Archive (CORS-enabled JSON APIs)
-//   - Discogs (CORS-enabled). Release pages load without a token, but its
-//     search endpoint needs one, so Discogs is only searched once the
-//     visitor pastes their own personal token.
+//   - Discogs (CORS-enabled). Its search endpoint needs a token. Searches go
+//     through the site's own proxy (DISCOGS_PROXY, see worker/), which holds
+//     the owner's token; a visitor who pastes their own token talks to
+//     Discogs directly instead. With neither, Discogs isn't searched.
 //   - wsrv.nl as an image proxy fallback for hosts without CORS headers,
 //     so cover art can be embedded into the exported PNG.
 
 import { parseDuration } from './util.js';
 
 const DISCOGS_TOKEN_KEY = 'jcard-discogs-token';
+
+// URL of the Discogs proxy Worker (worker/discogs-proxy.js), no trailing
+// slash, e.g. 'https://cassette-discogs-proxy.example.workers.dev'.
+// Leave empty to search Discogs only for visitors with their own token.
+export const DISCOGS_PROXY = '';
 
 export function getDiscogsToken() {
   try { return (localStorage.getItem(DISCOGS_TOKEN_KEY) || '').trim(); } catch { return ''; }
@@ -25,6 +31,24 @@ export function setDiscogsToken(token) {
 function discogsAuth() {
   const t = getDiscogsToken();
   return t ? `&token=${encodeURIComponent(t)}` : '';
+}
+
+/** Discogs can be searched with the visitor's own token or via the proxy */
+export function discogsAvailable() {
+  return !!getDiscogsToken() || !!DISCOGS_PROXY;
+}
+
+function discogsSearchUrl(q, cassetteOnly) {
+  if (!getDiscogsToken() && DISCOGS_PROXY) {
+    return `${DISCOGS_PROXY}/search?q=${encodeURIComponent(q)}${cassetteOnly ? '&format=Cassette' : ''}`;
+  }
+  const fmt = cassetteOnly ? '&format=Cassette' : '';
+  return `https://api.discogs.com/database/search?q=${encodeURIComponent(q)}&type=release${fmt}&per_page=12${discogsAuth()}`;
+}
+
+function discogsReleaseUrl(id) {
+  if (!getDiscogsToken() && DISCOGS_PROXY) return `${DISCOGS_PROXY}/releases/${encodeURIComponent(id)}`;
+  return `https://api.discogs.com/releases/${encodeURIComponent(id)}?${discogsAuth().replace(/^&/, '')}`;
 }
 
 const JSONP_TIMEOUT = 12000;
@@ -103,8 +127,7 @@ async function searchMusicBrainz(q, cassetteOnly = false) {
 }
 
 async function searchDiscogs(q, cassetteOnly = false) {
-  const fmt = cassetteOnly ? '&format=Cassette' : '';
-  const data = await getJSON(`https://api.discogs.com/database/search?q=${encodeURIComponent(q)}&type=release${fmt}&per_page=12${discogsAuth()}`);
+  const data = await getJSON(discogsSearchUrl(q, cassetteOnly));
   return (data.results || []).map(r => {
     // Discogs titles come as "Artist - Title"
     const dash = (r.title || '').indexOf(' - ');
@@ -121,7 +144,7 @@ async function searchDiscogs(q, cassetteOnly = false) {
       country: r.country || '',
       formats,
       isCassette: formats.some(f => /cassette/i.test(f)),
-      thumb: r.thumb || null, // only present with a token
+      thumb: r.thumb || null, // only present on authenticated requests
       artUrl: null,           // resolved from the release detail at pick time
       artUrls: null,
     };
@@ -129,7 +152,7 @@ async function searchDiscogs(q, cassetteOnly = false) {
 }
 
 async function discogsTracks(id) {
-  const d = await getJSON(`https://api.discogs.com/releases/${encodeURIComponent(id)}?${discogsAuth().replace(/^&/, '')}`);
+  const d = await getJSON(discogsReleaseUrl(id));
   const items = (d.tracklist || []).filter(t => (t.type_ || 'track') === 'track');
   const sideOf = pos => {
     const m = /^([A-Za-z])/.exec(String(pos || '').trim());
@@ -166,12 +189,12 @@ async function discogsTracks(id) {
  * artwork and durations — then MusicBrainz results not already covered).
  * With cassetteOnly, MusicBrainz and Discogs are searched: both catalog
  * physical editions, so the artwork is the real tape J-card where a scan
- * exists. Discogs search needs a personal token, so without one only
- * MusicBrainz is searched.
+ * exists. Discogs search needs a token (the visitor's own or the site's
+ * proxy), so without either only MusicBrainz is searched.
  */
 export async function searchAlbums(q, { cassetteOnly = false } = {}) {
   if (cassetteOnly) {
-    const hasToken = !!getDiscogsToken();
+    const hasToken = discogsAvailable();
     const [mb, dc] = await Promise.allSettled([
       searchMusicBrainz(q, true),
       hasToken ? searchDiscogs(q, true) : Promise.resolve([]),
