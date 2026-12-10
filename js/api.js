@@ -1,8 +1,9 @@
 // Album metadata + cover art, all from free key-less sources:
 //   - iTunes Search API (JSONP, so CORS never matters)
 //   - MusicBrainz + Cover Art Archive (CORS-enabled JSON APIs)
-//   - Discogs (CORS-enabled; works without a token — an optional personal
-//     token only adds search thumbnails and a higher rate limit)
+//   - Discogs (CORS-enabled). Release pages load without a token, but its
+//     search endpoint needs one, so Discogs is only searched once the
+//     visitor pastes their own personal token.
 //   - wsrv.nl as an image proxy fallback for hosts without CORS headers,
 //     so cover art can be embedded into the exported PNG.
 
@@ -165,17 +166,24 @@ async function discogsTracks(id) {
  * artwork and durations — then MusicBrainz results not already covered).
  * With cassetteOnly, MusicBrainz and Discogs are searched: both catalog
  * physical editions, so the artwork is the real tape J-card where a scan
- * exists (Discogs works tokenless; a token only adds result thumbnails).
+ * exists. Discogs search needs a personal token, so without one only
+ * MusicBrainz is searched.
  */
 export async function searchAlbums(q, { cassetteOnly = false } = {}) {
   if (cassetteOnly) {
-    const [mb, dc] = await Promise.allSettled([searchMusicBrainz(q, true), searchDiscogs(q, true)]);
+    const hasToken = !!getDiscogsToken();
+    const [mb, dc] = await Promise.allSettled([
+      searchMusicBrainz(q, true),
+      hasToken ? searchDiscogs(q, true) : Promise.resolve([]),
+    ]);
     const results = [
       ...(mb.status === 'fulfilled' ? mb.value : []),
       ...(dc.status === 'fulfilled' ? dc.value : []),
     ];
-    if (!results.length && mb.status === 'rejected' && dc.status === 'rejected') {
-      throw new Error('MusicBrainz and Discogs were both unreachable. Check your connection and try again.');
+    if (!results.length && mb.status === 'rejected' && (!hasToken || dc.status === 'rejected')) {
+      throw new Error(hasToken
+        ? 'MusicBrainz and Discogs were both unreachable. Check your connection and try again.'
+        : 'MusicBrainz was unreachable. Check your connection and try again.');
     }
     return results;
   }
