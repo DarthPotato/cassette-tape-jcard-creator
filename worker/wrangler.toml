@@ -1,0 +1,10 @@
+name = "cassette-discogs-proxy"
+main = "discogs-proxy.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Comma-separated list of sites allowed to use the proxy.
+ALLOWED_ORIGINS = "https://tapes.yilmazk.com"
+
+# The Discogs token is a secret, not a var. Set it with:
+#   npx wrangler secret put DISCOGS_TOKEN
