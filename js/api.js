@@ -52,6 +52,72 @@ async function getJSON(url) {
   return res.json();
 }
 
+/* ---------------- MusicBrainz pacing ---------------- */
+
+// MusicBrainz allows about one request a second per IP address. Past that, or
+// when its servers are full, it answers 503, and while an address is over the
+// limit *every* request from it is refused. So requests are spaced out, and a
+// refusal holds back all of them for a while instead of trying again at once.
+// https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting
+const MB_SPACING = 1100;                  // ms between requests
+const MB_RETRY_WAITS = [2000, 4000, 8000]; // ms before tries 2, 3 and 4
+
+const MB_UNREACHABLE = 'MusicBrainz was unreachable. Check your connection and try again.';
+
+let mbNextSlot = 0;
+
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason); return; }
+    const onAbort = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** wait for this request's turn; a refusal elsewhere can push the turn back */
+async function mbTurn(signal) {
+  signal?.throwIfAborted();
+  for (;;) {
+    const wait = mbNextSlot - Date.now();
+    if (wait <= 0) break;
+    await sleep(wait, signal);
+  }
+  mbNextSlot = Date.now() + MB_SPACING;
+}
+
+/**
+ * GET from MusicBrainz, waiting and trying again when it is busy.
+ * onBusy({ waitMs }) is called before each wait, so the page can say so.
+ */
+async function mbJSON(url, { signal, onBusy } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    await mbTurn(signal);
+    let res = null;
+    try {
+      res = await fetch(url, { headers: { Accept: 'application/json' }, signal });
+    } catch (err) {
+      // a refusal without CORS headers looks like a network error here, so
+      // that is retried too, unless the browser knows it is offline
+      if (signal?.aborted) throw err;
+      if (navigator.onLine === false) throw new Error(MB_UNREACHABLE);
+    }
+    if (res?.ok) return res.json();
+    if (res && res.status !== 503 && res.status !== 429) throw new Error(`HTTP ${res.status}`);
+    if (attempt >= MB_RETRY_WAITS.length) {
+      throw new Error(res
+        ? 'MusicBrainz is still busy. Wait a minute, then try again.'
+        : MB_UNREACHABLE);
+    }
+    const waitMs = MB_RETRY_WAITS[attempt] + Math.round(Math.random() * 500);
+    mbNextSlot = Math.max(mbNextSlot, Date.now() + waitMs);
+    onBusy?.({ waitMs });
+  }
+}
+
 /* ---------------- search ---------------- */
 
 async function searchItunes(q) {
@@ -68,9 +134,9 @@ async function searchItunes(q) {
   }));
 }
 
-async function searchMusicBrainz(q, cassetteOnly = false) {
+async function searchMusicBrainz(q, cassetteOnly = false, opts = {}) {
   const query = cassetteOnly ? `(${q}) AND format:cassette` : q;
-  const data = await getJSON(`https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(query)}&fmt=json&limit=12`);
+  const data = await mbJSON(`https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(query)}&fmt=json&limit=12`, opts);
   return (data.releases || []).map(r => {
     const formats = [...new Set((r.media || []).map(m => m.format).filter(Boolean))];
     const rgId = r['release-group']?.id;
@@ -162,45 +228,70 @@ async function discogsTracks(id) {
 }
 
 /**
- * Search both sources in parallel and merge (iTunes first — it has inline
+ * Search the sources in parallel and merge (iTunes first — it has inline
  * artwork and durations — then MusicBrainz results not already covered).
  * With cassetteOnly, MusicBrainz and Discogs are searched: both catalog
  * physical editions, so the artwork is the real tape J-card where a scan
  * exists. Discogs search needs a personal token, so without one only
  * MusicBrainz is searched.
+ *
+ * opts:
+ *   signal    stops the search
+ *   onBusy    called each time MusicBrainz is busy and gets another try
+ *   onPartial called with the other source's results while MusicBrainz waits;
+ *             the final list starts with those same results
+ *
+ * Resolves { results, mbError }. mbError is set when MusicBrainz failed but
+ * the other source answered.
  */
-export async function searchAlbums(q, { cassetteOnly = false } = {}) {
+export async function searchAlbums(q, { cassetteOnly = false, signal, onBusy, onPartial } = {}) {
+  const useDiscogs = cassetteOnly && !!getDiscogsToken();
+  let mbWaiting = false;
+  let mbDone = false;
+  let other = null; // the other source's results, once it has answered
+  let shown = false;
+
+  const showPartial = () => {
+    if (!mbWaiting || mbDone || shown || !other?.length || signal?.aborted) return;
+    shown = true;
+    onPartial?.(other);
+  };
+  const otherSearch = !cassetteOnly ? searchItunes(q)
+    : useDiscogs ? searchDiscogs(q, true)
+    : Promise.resolve([]);
+
+  const [mb, ot] = await Promise.allSettled([
+    searchMusicBrainz(q, cassetteOnly, {
+      signal,
+      onBusy: info => { mbWaiting = true; onBusy?.(info); showPartial(); },
+    }).finally(() => { mbDone = true; }),
+    otherSearch.then(r => { other = r; showPartial(); return r; }),
+  ]);
+  signal?.throwIfAborted();
+
+  const mbResults = mb.status === 'fulfilled' ? mb.value : [];
+  const otherResults = ot.status === 'fulfilled' ? ot.value : [];
+  const mbError = mb.status === 'rejected' ? mb.reason : null;
+
   if (cassetteOnly) {
-    const hasToken = !!getDiscogsToken();
-    const [mb, dc] = await Promise.allSettled([
-      searchMusicBrainz(q, true),
-      hasToken ? searchDiscogs(q, true) : Promise.resolve([]),
-    ]);
-    const results = [
-      ...(mb.status === 'fulfilled' ? mb.value : []),
-      ...(dc.status === 'fulfilled' ? dc.value : []),
-    ];
-    if (!results.length && mb.status === 'rejected' && (!hasToken || dc.status === 'rejected')) {
-      throw new Error(hasToken
-        ? 'MusicBrainz and Discogs were both unreachable. Check your connection and try again.'
-        : 'MusicBrainz was unreachable. Check your connection and try again.');
-    }
-    return results;
+    // MusicBrainz first, unless the Discogs results are already on screen
+    const results = shown ? [...otherResults, ...mbResults] : [...mbResults, ...otherResults];
+    if (!results.length && mbError && (!useDiscogs || ot.status === 'rejected')) throw mbError;
+    return { results, mbError };
   }
-  const [it, mb] = await Promise.allSettled([searchItunes(q), searchMusicBrainz(q)]);
   const results = [];
   const seen = new Set();
   const keyOf = r => `${r.title}::${r.artist}`.toLowerCase().replace(/\s+/g, ' ');
-  for (const r of it.status === 'fulfilled' ? it.value : []) {
+  for (const r of otherResults) {
     results.push(r); seen.add(keyOf(r));
   }
-  for (const r of mb.status === 'fulfilled' ? mb.value : []) {
+  for (const r of mbResults) {
     if (!seen.has(keyOf(r))) { results.push(r); seen.add(keyOf(r)); }
   }
-  if (!results.length && it.status === 'rejected' && mb.status === 'rejected') {
+  if (!results.length && mbError && ot.status === 'rejected') {
     throw new Error('Both music databases were unreachable. Check your connection and try again.');
   }
-  return results;
+  return { results, mbError };
 }
 
 /* ---------------- album details ---------------- */
@@ -217,8 +308,8 @@ async function itunesTracks(id) {
   return { tracks, hasSides: false, barcode: '' };
 }
 
-async function musicBrainzTracks(id) {
-  const data = await getJSON(`https://musicbrainz.org/ws/2/release/${encodeURIComponent(id)}?inc=recordings&fmt=json`);
+async function musicBrainzTracks(id, opts) {
+  const data = await mbJSON(`https://musicbrainz.org/ws/2/release/${encodeURIComponent(id)}?inc=recordings&fmt=json`, opts);
   const media = (data.media || []).slice().sort((a, b) => (a.position || 0) - (b.position || 0));
   // A two-media sided release (cassette / vinyl) carries the real A/B split.
   const hasSides = media.length === 2 &&
@@ -236,11 +327,14 @@ async function musicBrainzTracks(id) {
   return { tracks, hasSides, barcode: (data.barcode || '').trim() };
 }
 
-/** result item from searchAlbums() -> {tracks[], hasSides, barcode, images?, artUrls?} */
-export async function getAlbumTracks(result) {
+/**
+ * result item from searchAlbums() -> {tracks[], hasSides, barcode, images?, artUrls?}
+ * opts: { signal, onBusy } as in mbJSON(), used for MusicBrainz releases
+ */
+export async function getAlbumTracks(result, opts = {}) {
   const info = result.source === 'itunes' ? await itunesTracks(result.id)
     : result.source === 'discogs' ? await discogsTracks(result.id)
-    : await musicBrainzTracks(result.id);
+    : await musicBrainzTracks(result.id, opts);
   if (!info.tracks.length) throw new Error('No tracks found for that release.');
   return info;
 }
