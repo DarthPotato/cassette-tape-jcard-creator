@@ -104,18 +104,28 @@ everything in a static site is downloaded by every visitor.
 
 1. Make a Discogs token at <https://www.discogs.com/settings/developers>
    ("Generate new token").
-2. Sign in to Cloudflare, open **Workers & Pages → Create → Worker**, name it
-   `cassette-discogs-proxy`, deploy the starter, then **Edit code**, paste in
-   `worker/discogs-proxy.js` and deploy.
-3. In the Worker's **Settings → Variables and Secrets**, add a **Secret** named
-   `DISCOGS_TOKEN` with the token, and a **Text** variable named
-   `ALLOWED_ORIGINS` set to `https://tapes.yilmazk.com`.
-4. Copy the Worker's URL (`https://cassette-discogs-proxy.<you>.workers.dev`)
-   into `DISCOGS_PROXY` in `js/api.js`.
+2. In the Cloudflare dashboard open **Workers & Pages**, press **Create
+   application**, pick **Start with Hello World!**, name it
+   `cassette-discogs-proxy` and press **Deploy**.
+3. Press **Edit code**, replace everything with `worker/discogs-proxy.js`, and
+   deploy it.
+4. In the Worker's **Settings**, under **Variables and Secrets**, press **Add**
+   for each of these, then **Deploy**:
+   - type **Secret**, name `DISCOGS_TOKEN`, value: the token
+   - type **Text**, name `ALLOWED_ORIGINS`, value: `https://tapes.yilmazk.com`
+5. Copy the Worker's URL (`https://cassette-discogs-proxy.<you>.workers.dev`)
+   into `DISCOGS_PROXY` in `js/api.js`. Opening that URL in a browser should
+   say "origin not allowed", because it only answers the site.
 
 With the Wrangler CLI instead: `cd worker && npx wrangler deploy && npx
 wrangler secret put DISCOGS_TOKEN` (`ALLOWED_ORIGINS` comes from
 `wrangler.toml`).
+
+The site and the Worker follow three rules from the
+[Discogs API terms](https://support.discogs.com/hc/en-us/articles/360009334593):
+Discogs data shown is never more than six hours old (the Worker keeps copies
+for four hours at most), "Data provided by Discogs." with a link sits next to
+that data, and the footer carries the non-affiliation notice.
 
 If you ever want to add Last.fm/Spotify as extra sources, `js/api.js`
 is the only file to touch — each source is a small function that returns

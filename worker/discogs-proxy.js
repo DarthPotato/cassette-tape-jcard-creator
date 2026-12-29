@@ -13,8 +13,11 @@
 
 const DISCOGS = 'https://api.discogs.com';
 const USER_AGENT = 'CassetteJCardCreator/1.0 +https://tapes.yilmazk.com';
-const SEARCH_TTL = 60 * 60;        // 1 hour
-const RELEASE_TTL = 60 * 60 * 24;  // 1 day
+// Discogs' API terms don't allow showing content that is more than six hours
+// old, so the edge copy plus the browser copy has to stay well under that.
+const SEARCH_TTL = 60 * 60;       // 1 hour at the edge
+const RELEASE_TTL = 60 * 60 * 4;  // 4 hours at the edge
+const BROWSER_TTL = 60 * 5;       // 5 minutes in the visitor's browser
 const MAX_QUERY = 200;
 
 export default {
@@ -71,11 +74,12 @@ export default {
       const body = await up.text();
       res = new Response(body, {
         status: up.status,
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${ttl}` },
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': up.ok ? `public, max-age=${ttl}` : 'no-store' },
       });
       if (up.ok) ctx.waitUntil(cache.put(cacheKey, res.clone()));
     }
     const out = new Response(res.body, res);
+    if (res.ok) out.headers.set('Cache-Control', `private, max-age=${BROWSER_TTL}`);
     for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
     return out;
   },

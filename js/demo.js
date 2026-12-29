@@ -72,6 +72,7 @@ export function demoState(base) {
   s.year = '1986';
   s.noteLine = 'Stereo · Dolby B NR · Chrome Type II';
   s.spineText = '';
+  s.discogsId = '';
   s.tracks = DEMO_TRACKS.map(([title, duration], i) => ({
     id: uid(), title, duration, side: i < 6 ? 'A' : 'B',
   }));

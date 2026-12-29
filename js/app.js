@@ -39,8 +39,15 @@ const fields = {
   '#f-note': ['noteLine'], '#f-spine': ['spineText'], '#f-barcodenum': ['barcode'],
 };
 
+// Discogs' API terms ask for this notice, with this link, next to its data
+const discogsCredit = id => `<a href="https://www.discogs.com/release/${encodeURIComponent(id)}" rel="noopener" target="_blank">Data provided by Discogs.</a>`;
+
 function syncFormFromState() {
   for (const [sel, [key]] of Object.entries(fields)) $(sel).value = state[key];
+  for (const el of $$('.discogs-credit')) {
+    el.hidden = !state.discogsId;
+    el.innerHTML = state.discogsId ? discogsCredit(state.discogsId) : '';
+  }
   $('#c-bg').value = state.design.bg;
   $('#c-text').value = state.design.text;
   $('#c-accent').value = state.design.accent;
@@ -236,39 +243,62 @@ function setStatus(msg) {
   searchStatus.textContent = msg || '';
 }
 
+const busyMsg = ({ waitMs }) => `MusicBrainz is busy. Trying again in ${Math.round(waitMs / 1000)} seconds…`;
+
+/** list the results not shown yet; a longer list always starts with the shorter one */
+function showResults(results) {
+  for (const r of results.slice(resultsList.children.length)) {
+    const li = document.createElement('li');
+    const sub = [r.artist, r.year, r.trackCount ? `${r.trackCount} tracks` : null,
+      r.isCassette ? `Cassette${r.country ? ` · ${r.country}` : ''}` : null].filter(Boolean).join(' · ');
+    li.innerHTML = `<button type="button">
+      ${r.thumb ? `<img src="${esc(r.thumb)}" alt="" loading="lazy">` : '<span class="noart"></span>'}
+      <span class="meta"><span class="r-title">${r.isCassette ? '&#128252; ' : ''}${esc(r.title)}</span><span class="r-sub">${esc(sub)}</span></span>
+      <span class="src">${r.source === 'itunes' ? 'itunes' : r.source === 'discogs' ? 'discogs' : 'mbrainz'}</span>
+    </button>${r.source === 'discogs' ? `<span class="r-credit">${discogsCredit(r.id)}</span>` : ''}`;
+    const img = li.querySelector('img');
+    if (img && r.thumbMayFail) img.addEventListener('error', () => img.replaceWith(Object.assign(document.createElement('span'), { className: 'noart' })));
+    li.querySelector('button').addEventListener('click', () => pickAlbum(r));
+    resultsList.appendChild(li);
+  }
+  resultsList.hidden = false;
+}
+
+// a search or release lookup can now wait on MusicBrainz for a while, so a
+// newer search or pick stops the one before it
+let lookup = new AbortController();
+function newLookup() {
+  lookup.abort();
+  lookup = new AbortController();
+  return lookup.signal;
+}
+
 async function runSearch() {
   const q = searchInput.value.trim();
   if (!q) { searchInput.focus(); return; }
+  const signal = newLookup();
   resultsList.hidden = true;
   resultsList.innerHTML = '';
   const cassetteOnly = $('#f-cassonly').checked;
   setStatus(cassetteOnly ? 'Searching MusicBrainz for cassette editions…' : 'Searching iTunes & MusicBrainz…');
   try {
-    const results = await searchAlbums(q, { cassetteOnly });
+    const { results, mbError } = await searchAlbums(q, {
+      cassetteOnly,
+      signal,
+      onBusy: info => setStatus(busyMsg(info)),
+      onPartial: showResults,
+    });
     if (!results.length) {
-      setStatus(cassetteOnly
-        ? 'No cassette editions found — try fewer words, or untick “cassette editions only”.'
-        : 'No albums found — try adding the artist name.');
+      setStatus(mbError ? mbError.message
+        : cassetteOnly
+          ? 'No cassette editions found — try fewer words, or untick “cassette editions only”.'
+          : 'No albums found — try adding the artist name.');
       return;
     }
-    setStatus('');
-    for (const r of results) {
-      const li = document.createElement('li');
-      const sub = [r.artist, r.year, r.trackCount ? `${r.trackCount} tracks` : null,
-        r.isCassette ? `Cassette${r.country ? ` · ${r.country}` : ''}` : null].filter(Boolean).join(' · ');
-      li.innerHTML = `<button type="button">
-        ${r.thumb ? `<img src="${esc(r.thumb)}" alt="" loading="lazy">` : '<span class="noart"></span>'}
-        <span class="meta"><span class="r-title">${r.isCassette ? '&#128252; ' : ''}${esc(r.title)}</span><span class="r-sub">${esc(sub)}</span></span>
-        <span class="src">${r.source === 'itunes' ? 'itunes' : r.source === 'discogs' ? 'discogs' : 'mbrainz'}</span>
-      </button>`;
-      const img = li.querySelector('img');
-      if (img && r.thumbMayFail) img.addEventListener('error', () => img.replaceWith(Object.assign(document.createElement('span'), { className: 'noart' })));
-      li.querySelector('button').addEventListener('click', () => pickAlbum(r));
-      resultsList.appendChild(li);
-    }
-    resultsList.hidden = false;
+    setStatus(mbError ? `Only showing ${cassetteOnly ? 'Discogs' : 'iTunes'} results. ${mbError.message}` : '');
+    showResults(results);
   } catch (err) {
-    setStatus(`Search failed: ${err.message}`);
+    if (!signal.aborted) setStatus(`Search failed: ${err.message}`);
   }
 }
 
@@ -282,16 +312,18 @@ let pickToken = 0;
 
 async function pickAlbum(r) {
   const token = ++pickToken;
+  const signal = newLookup();
   setStatus(`Loading “${r.title}”…`);
   resultsList.hidden = true;
   clearScanStrip();
   try {
-    const info = await getAlbumTracks(r);
-    if (token !== pickToken) return;
+    const info = await getAlbumTracks(r, { signal, onBusy: b => setStatus(busyMsg(b)) });
+    if (token !== pickToken || signal.aborted) return;
     state.album = r.title;
     state.artist = r.artist;
     state.year = r.year || info.year || '';
     state.barcode = info.barcode || '';
+    state.discogsId = r.source === 'discogs' ? r.id : '';
     state.tracks = info.tracks.map(t => ({ id: uid(), title: t.title, duration: t.duration, side: t.side || 'A' }));
     if (!info.hasSides) autoBalance(state);
     changed({ tracksDom: true, form: true });
@@ -339,10 +371,10 @@ async function pickAlbum(r) {
       } catch {
         toast('No cover art found for this release — you can upload an image instead.', 5000);
       }
-      if (token === pickToken) setStatus('');
+      if (token === pickToken && !signal.aborted) setStatus('');
     }
   } catch (err) {
-    if (token === pickToken) setStatus(`Couldn’t load that release: ${err.message}`);
+    if (token === pickToken && !signal.aborted) setStatus(`Couldn’t load that release: ${err.message}`);
   }
 }
 
