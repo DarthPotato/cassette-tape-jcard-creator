@@ -9,6 +9,8 @@ Inspired by tools like vhs.texs.org, but 100% free and self-hostable.
 
 ## Available at: https://tapes.yilmazk.com
 
+If you make your own version, by hand or with an AI tool, put a visible link back to https://tapes.yilmazk.com on your page.
+
 
 ## Features
 
@@ -124,9 +126,7 @@ js/util.js          small shared helpers
 
 ## License
 
-My code is [MIT](LICENSE). Use it however you want, just keep the copyright notice.
-
-If you make your own version, please put a visible link back to https://tapes.yilmazk.com on your page. It's a request, not a rule, but I'd appreciate it.
+My code is [MIT](LICENSE), so keep the copyright notice in any copy. For the link back, see the top of this page.
 
 The MIT license doesn't cover the fonts, which are from the
 [Fontsource](https://fontsource.org) builds of Google Fonts under the SIL Open
