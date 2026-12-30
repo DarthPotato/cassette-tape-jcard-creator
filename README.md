@@ -122,9 +122,13 @@ js/demo.js          built-in demo album (works offline)
 js/util.js          small shared helpers
 ```
 
-## License notes
+## License
 
-Fonts are from the [Fontsource](https://fontsource.org) builds of Google Fonts
-and are licensed under the SIL Open Font License. Album metadata and artwork
-are fetched from third-party services at the user's request and are for
-personal use.
+My code is [MIT](LICENSE). Use it however you want, just keep the copyright notice.
+
+If you make your own version, please put a visible link back to https://tapes.yilmazk.com on your page. It's a request, not a rule, but I'd appreciate it.
+
+The MIT license doesn't cover the fonts, which are from the
+[Fontsource](https://fontsource.org) builds of Google Fonts under the SIL Open
+Font License. Album metadata and artwork are fetched from third-party services
+at the user's request and are for personal use.
