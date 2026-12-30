@@ -81,6 +81,8 @@ body {
   text-shadow: 2px 2px 0 var(--amber), 4px 4px 0 rgba(60,45,20,.18);
 }
 .tagline { margin: 2px 0 0; color: var(--ink-soft); max-width: 60ch; }
+.spinoff { margin: 5px 0 0; font-size: 13px; color: var(--ink-soft); }
+.spinoff a { color: var(--teal); }
 .theme-btn { margin-left: auto; flex: none; font-size: 16px; padding: 7px 11px; }
 
 /* ============ layout ============ */
