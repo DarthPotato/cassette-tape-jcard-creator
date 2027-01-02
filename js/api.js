@@ -1,8 +1,8 @@
 // Album metadata + cover art, all from free key-less sources:
 //   - iTunes Search API (JSONP, so CORS never matters)
 //   - MusicBrainz + Cover Art Archive (CORS-enabled JSON APIs)
-//   - Discogs (CORS-enabled). Its search endpoint needs a token. Searches go
-//     through the site's own proxy (DISCOGS_PROXY, see worker/), which holds
+//   - Discogs (CORS-enabled). It needs a token. Searches go
+//     through the site's own proxy (DISCOGS_PROXY, see server/), which holds
 //     the owner's token; a visitor who pastes their own token talks to
 //     Discogs directly instead. With neither, Discogs isn't searched.
 //   - wsrv.nl as an image proxy fallback for hosts without CORS headers,
@@ -12,10 +12,9 @@ import { parseDuration } from './util.js';
 
 const DISCOGS_TOKEN_KEY = 'jcard-discogs-token';
 
-// URL of the Discogs proxy Worker (worker/discogs-proxy.js), no trailing
-// slash, e.g. 'https://cassette-discogs-proxy.example.workers.dev'.
+// URL of the Discogs proxy (server/tapes-discogs.php).
 // Leave empty to search Discogs only for visitors with their own token.
-export const DISCOGS_PROXY = 'https://cassette-discogs-proxy.yilmazk.workers.dev';
+export const DISCOGS_PROXY = 'https://yilmazk.com/tapes-discogs.php';
 
 export function getDiscogsToken() {
   try { return (localStorage.getItem(DISCOGS_TOKEN_KEY) || '').trim(); } catch { return ''; }
@@ -40,14 +39,14 @@ export function discogsAvailable() {
 
 function discogsSearchUrl(q, cassetteOnly) {
   if (!getDiscogsToken() && DISCOGS_PROXY) {
-    return `${DISCOGS_PROXY}/search?q=${encodeURIComponent(q)}${cassetteOnly ? '&format=Cassette' : ''}`;
+    return `${DISCOGS_PROXY}?q=${encodeURIComponent(q)}${cassetteOnly ? '&format=Cassette' : ''}`;
   }
   const fmt = cassetteOnly ? '&format=Cassette' : '';
   return `https://api.discogs.com/database/search?q=${encodeURIComponent(q)}&type=release${fmt}&per_page=12${discogsAuth()}`;
 }
 
 function discogsReleaseUrl(id) {
-  if (!getDiscogsToken() && DISCOGS_PROXY) return `${DISCOGS_PROXY}/releases/${encodeURIComponent(id)}`;
+  if (!getDiscogsToken() && DISCOGS_PROXY) return `${DISCOGS_PROXY}?release=${encodeURIComponent(id)}`;
   return `https://api.discogs.com/releases/${encodeURIComponent(id)}?${discogsAuth().replace(/^&/, '')}`;
 }
 

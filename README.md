@@ -89,43 +89,42 @@ None needed. The data sources are:
 | Discogs | cassette-edition search, multi-image scans (front/back/inside), side splits, barcodes | site's proxy, or visitor's own token* |
 | wsrv.nl | image proxy fallback so artwork can be embedded in PNG exports | none |
 
-\* Discogs's search endpoint only answers requests that carry a token. The
-site sends Discogs requests through a small Cloudflare Worker
-([`worker/discogs-proxy.js`](worker/discogs-proxy.js)) that adds the owner's
+\* Discogs only answers requests that carry a token. The
+site sends Discogs requests through one small PHP file on the owner's server
+([`server/tapes-discogs.php`](server/tapes-discogs.php)) that adds the owner's
 token server-side, so every visitor gets Discogs results without seeing the
 token. A visitor can still paste their own free personal token (Search panel →
 "Optional: Discogs token"); it's stored only in their browser, and their
 requests then go straight to Discogs. If `DISCOGS_PROXY` in `js/api.js` is
 empty and no token is set, cassette search uses MusicBrainz alone.
 
-### Deploying the Discogs proxy (free)
+### Deploying the Discogs proxy
 
-The Worker runs on Cloudflare's free plan (100,000 requests a day), and the
-Discogs API is free. A GitHub Pages or Actions secret can't hold the token:
-everything in a static site is downloaded by every visitor.
+It runs on an Apache server with PHP that has its own IP address. Discogs
+limits requests per address, and it answers Cloudflare Workers with "too many
+requests" because they share their addresses with other apps. A GitHub Pages or
+Actions secret can't hold the token either: everything in a static site is
+downloaded by every visitor.
 
 1. Make a Discogs token at <https://www.discogs.com/settings/developers>
    ("Generate new token").
-2. In the Cloudflare dashboard open **Workers & Pages**, press **Create
-   application**, pick **Start with Hello World!**, name it
-   `cassette-discogs-proxy` and press **Deploy**.
-3. Press **Edit code**, replace everything with `worker/discogs-proxy.js`, and
-   deploy it.
-4. In the Worker's **Settings**, under **Variables and Secrets**, press **Add**
-   for each of these, then **Deploy**:
-   - type **Secret**, name `DISCOGS_TOKEN`, value: the token
-   - type **Text**, name `ALLOWED_ORIGINS`, value: `https://tapes.yilmazk.com`
-5. Copy the Worker's URL (`https://cassette-discogs-proxy.<you>.workers.dev`)
-   into `DISCOGS_PROXY` in `js/api.js`. Opening that URL in a browser should
-   say "origin not allowed", because it only answers the site.
+2. On the server, run the installer and paste the token when it asks:
 
-With the Wrangler CLI instead: `cd worker && npx wrangler deploy && npx
-wrangler secret put DISCOGS_TOKEN` (`ALLOWED_ORIGINS` comes from
-`wrangler.toml`).
+   ```
+   curl -fsSLO https://raw.githubusercontent.com/DarthPotato/cassette-tape-jcard-creator/main/server/install.sh
+   sudo bash install.sh
+   ```
 
-The site and the Worker follow three rules from the
+It checks that Discogs answers the server before it changes anything. Then it
+adds `tapes-discogs.php` to the web folder, the token in `/etc/tapes-discogs/`
+(outside the web folder) and saved answers in `/var/cache/tapes-discogs/`.
+`sudo bash install.sh remove` takes all of it out again. On another server,
+change the addresses at the top of both files and `DISCOGS_PROXY` in
+`js/api.js`.
+
+The site and the proxy follow three rules from the
 [Discogs API terms](https://support.discogs.com/hc/en-us/articles/360009334593):
-Discogs data shown is never more than six hours old (the Worker keeps copies
+Discogs data shown is never more than six hours old (the proxy keeps copies
 for four hours at most), "Data provided by Discogs." with a link sits next to
 that data, and the footer carries the non-affiliation notice.
 
