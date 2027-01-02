@@ -1,7 +1,7 @@
 // Album metadata + cover art, all from free key-less sources:
 //   - iTunes Search API (JSONP, so CORS never matters)
 //   - MusicBrainz + Cover Art Archive (CORS-enabled JSON APIs)
-//   - Discogs (CORS-enabled). Its search endpoint needs a token. Searches go
+//   - Discogs (CORS-enabled). It needs a token. Searches go
 //     through the site's own proxy (DISCOGS_PROXY, see server/), which holds
 //     the owner's token; a visitor who pastes their own token talks to
 //     Discogs directly instead. With neither, Discogs isn't searched.

@@ -89,7 +89,7 @@ None needed. The data sources are:
 | Discogs | cassette-edition search, multi-image scans (front/back/inside), side splits, barcodes | site's proxy, or visitor's own token* |
 | wsrv.nl | image proxy fallback so artwork can be embedded in PNG exports | none |
 
-\* Discogs's search endpoint only answers requests that carry a token. The
+\* Discogs only answers requests that carry a token. The
 site sends Discogs requests through one small PHP file on the owner's server
 ([`server/tapes-discogs.php`](server/tapes-discogs.php)) that adds the owner's
 token server-side, so every visitor gets Discogs results without seeing the
