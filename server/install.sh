@@ -13,7 +13,7 @@ set -euo pipefail
 
 SITE=https://yilmazk.com
 ORIGIN=https://tapes.yilmazk.com
-SOURCE=https://raw.githubusercontent.com/DarthPotato/cassette-tape-jcard-creator/discogs-server/server/tapes-discogs.php
+SOURCE=https://raw.githubusercontent.com/DarthPotato/cassette-tape-jcard-creator/main/server/tapes-discogs.php
 AGENT='CassetteJCardCreator/1.0 +https://tapes.yilmazk.com'
 CONF=/etc/tapes-discogs
 CACHE=/var/cache/tapes-discogs
