@@ -9,6 +9,8 @@ Inspired by tools like vhs.texs.org, but 100% free and self-hostable.
 
 ## Available at: https://tapes.yilmazk.com
 
+If you make your own version, by hand or with an AI tool, put a visible link back to https://tapes.yilmazk.com on your page.
+
 
 ## Features
 
@@ -155,9 +157,11 @@ js/demo.js          built-in demo album (works offline)
 js/util.js          small shared helpers
 ```
 
-## License notes
+## License
 
-Fonts are from the [Fontsource](https://fontsource.org) builds of Google Fonts
-and are licensed under the SIL Open Font License. Album metadata and artwork
-are fetched from third-party services at the user's request and are for
-personal use.
+My code is [MIT](LICENSE), so keep the copyright notice in any copy. For the link back, see the top of this page.
+
+The MIT license doesn't cover the fonts, which are from the
+[Fontsource](https://fontsource.org) builds of Google Fonts under the SIL Open
+Font License. Album metadata and artwork are fetched from third-party services
+at the user's request and are for personal use.
