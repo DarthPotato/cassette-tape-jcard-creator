@@ -1,8 +1,8 @@
 <?php
 // Discogs proxy for the cassette J-card creator (tapes.yilmazk.com).
 //
-// Discogs only answers database searches that carry a token. This file keeps
-// the site owner's token on the server and adds it to two kinds of request:
+// Discogs only answers requests that carry a token. This file keeps the site
+// owner's token on the server and adds it to two kinds of request:
 //
 //   GET tapes-discogs.php?q=<query>[&format=Cassette]  -> /database/search
 //   GET tapes-discogs.php?release=<numeric id>         -> /releases/<id>

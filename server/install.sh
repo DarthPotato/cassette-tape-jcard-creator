@@ -52,10 +52,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # --- 1. does Discogs answer this server at all? -----------------------------
+# Discogs wants a token on every request, so without one a 401 ("sign in
+# first") is the normal answer and means this server gets through.
 echo 'Checking that Discogs answers this server...'
 code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -A "$AGENT" https://api.discogs.com/releases/249504) || true
 case $code in
-  200) echo '  yes' ;;
+  200 | 401) echo '  yes' ;;
   429) stop 'Discogs says "too many requests" to this server too. Nothing was changed.' ;;
   *) stop "Discogs answered with code $code. Nothing was changed." ;;
 esac
