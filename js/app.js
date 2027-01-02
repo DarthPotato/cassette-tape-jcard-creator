@@ -39,8 +39,15 @@ const fields = {
   '#f-note': ['noteLine'], '#f-spine': ['spineText'], '#f-barcodenum': ['barcode'],
 };
 
+// Discogs' API terms ask for this notice, with this link, next to its data
+const discogsCredit = id => `<a href="https://www.discogs.com/release/${encodeURIComponent(id)}" rel="noopener" target="_blank">Data provided by Discogs.</a>`;
+
 function syncFormFromState() {
   for (const [sel, [key]] of Object.entries(fields)) $(sel).value = state[key];
+  for (const el of $$('.discogs-credit')) {
+    el.hidden = !state.discogsId;
+    el.innerHTML = state.discogsId ? discogsCredit(state.discogsId) : '';
+  }
   $('#c-bg').value = state.design.bg;
   $('#c-text').value = state.design.text;
   $('#c-accent').value = state.design.accent;
@@ -248,7 +255,7 @@ function showResults(results) {
       ${r.thumb ? `<img src="${esc(r.thumb)}" alt="" loading="lazy">` : '<span class="noart"></span>'}
       <span class="meta"><span class="r-title">${r.isCassette ? '&#128252; ' : ''}${esc(r.title)}</span><span class="r-sub">${esc(sub)}</span></span>
       <span class="src">${r.source === 'itunes' ? 'itunes' : r.source === 'discogs' ? 'discogs' : 'mbrainz'}</span>
-    </button>`;
+    </button>${r.source === 'discogs' ? `<span class="r-credit">${discogsCredit(r.id)}</span>` : ''}`;
     const img = li.querySelector('img');
     if (img && r.thumbMayFail) img.addEventListener('error', () => img.replaceWith(Object.assign(document.createElement('span'), { className: 'noart' })));
     li.querySelector('button').addEventListener('click', () => pickAlbum(r));
@@ -316,6 +323,7 @@ async function pickAlbum(r) {
     state.artist = r.artist;
     state.year = r.year || info.year || '';
     state.barcode = info.barcode || '';
+    state.discogsId = r.source === 'discogs' ? r.id : '';
     state.tracks = info.tracks.map(t => ({ id: uid(), title: t.title, duration: t.duration, side: t.side || 'A' }));
     if (!info.hasSides) autoBalance(state);
     changed({ tracksDom: true, form: true });

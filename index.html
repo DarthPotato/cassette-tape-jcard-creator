@@ -60,10 +60,10 @@ document.documentElement.dataset.theme =
           <button id="search-btn" class="btn btn-primary" type="button">Search</button>
         </div>
         <label class="check cass-check"><input id="f-cassonly" type="checkbox"> &#128252; Real cassette editions only
-          <span class="sub">— searches MusicBrainz (plus Discogs, with a token) for actual tape releases: original J&#8209;card scans, factory side&nbsp;split &amp; barcode</span></label>
+          <span class="sub">— searches MusicBrainz and Discogs for actual tape releases: original J&#8209;card scans, factory side&nbsp;split &amp; barcode</span></label>
         <details class="token-details">
           <summary>Optional: Discogs token</summary>
-          <label>Personal access token <span class="sub">— Discogs only allows searches with one, so paste a token to add Discogs cassette releases to the results. Stored only in this browser.
+          <label>Personal access token <span class="sub">— not needed: Discogs search already works. Paste your own token to search Discogs directly with your own rate limit. Stored only in this browser.
             <a href="https://www.discogs.com/settings/developers" rel="noopener" target="_blank">Get one free</a></span>
             <input id="f-discogs-token" type="password" placeholder="paste token (optional)" autocomplete="off">
           </label>
@@ -79,6 +79,7 @@ document.documentElement.dataset.theme =
     <details class="panel" open id="panel-info">
       <summary><span class="p-icon">&#9999;&#65039;</span> Album info</summary>
       <div class="panel-body grid-2">
+        <p class="discogs-credit span-2" hidden></p>
         <label>Album title
           <input id="f-album" type="text" placeholder="Album title">
         </label>
@@ -103,6 +104,7 @@ document.documentElement.dataset.theme =
     <details class="panel" open id="panel-tracks">
       <summary><span class="p-icon">&#127925;</span> Tracks</summary>
       <div class="panel-body">
+        <p class="discogs-credit" hidden></p>
         <div class="tracks-toolbar">
           <button id="autobalance-btn" class="btn" type="button" title="Split tracks across sides so both run about the same length">&#9878; Auto-balance sides</button>
           <label class="check"><input id="f-durations" type="checkbox" checked> Show times</label>
@@ -225,6 +227,7 @@ document.documentElement.dataset.theme =
     <a href="https://coverartarchive.org" rel="noopener" target="_blank">Cover Art Archive</a>,
     <a href="https://www.discogs.com" rel="noopener" target="_blank">Discogs</a> and the iTunes Search API.
     Free forever; art is for personal use.</p>
+  <p>This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.</p>
   <p>Made by <a href="https://yilmazk.com/" rel="author">Yilmaz Kasapoglu</a>.</p>
 </footer>
 

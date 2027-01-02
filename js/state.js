@@ -31,6 +31,7 @@ export function defaultState() {
     noteLine: '',
     spineText: '',
     barcode: '', // EAN/UPC digits; blank = deterministic fake generated from artist+album
+    discogsId: '', // set when the album came from Discogs, for its credit line
     tracks: [], // {id, title, duration(sec|null), side:'A'|'B'}
     cover: { dataUrl: null, srcUrl: null, w: 0, h: 0, zoom: 1, x: 0.5, y: 0.5, rot: 0 },
     // replica-mode scan layers: {id, dataUrl, srcUrl, w, h, region, zoom, x, y, rot}
@@ -77,6 +78,7 @@ export function mergeState(obj) {
   for (const k of ['album', 'artist', 'year', 'noteLine', 'spineText', 'barcode']) {
     if (typeof obj[k] === 'string') s[k] = obj[k];
   }
+  if (/^\d{1,12}$/.test(obj.discogsId)) s.discogsId = String(obj.discogsId);
   if (Array.isArray(obj.tracks)) {
     s.tracks = obj.tracks
       .filter(t => t && typeof t.title === 'string')
