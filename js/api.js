@@ -15,7 +15,7 @@ const DISCOGS_TOKEN_KEY = 'jcard-discogs-token';
 // URL of the Discogs proxy Worker (worker/discogs-proxy.js), no trailing
 // slash, e.g. 'https://cassette-discogs-proxy.example.workers.dev'.
 // Leave empty to search Discogs only for visitors with their own token.
-export const DISCOGS_PROXY = 'https://cassette-discogs-proxy.yilmazkayla.workers.dev';
+export const DISCOGS_PROXY = 'https://cassette-discogs-proxy.yilmazk.workers.dev';
 
 export function getDiscogsToken() {
   try { return (localStorage.getItem(DISCOGS_TOKEN_KEY) || '').trim(); } catch { return ''; }
